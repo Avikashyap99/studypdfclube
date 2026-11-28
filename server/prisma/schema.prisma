@@ -6,14 +6,20 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 enum Role { STUDENT ADMIN }
-enum SubStatus { CREATED AUTHENTICATED ACTIVE HALTED CANCELLED COMPLETED EXPIRED }
-model User {
-  id           String   @id @default(cuid())
-  mobile       String   @unique
-  passwordHash String
-  role         Role     @default(STUDENT)
-  createdAt    DateTime @default(now())
-  subscription Subscription?
+enum Role {
+  STUDENT
+  ADMIN
+}
+
+enum SubStatus {
+  CREATED
+  AUTHENTICATED
+  ACTIVE
+  HALTED
+  CANCELLED
+  COMPLETED
+  EXPIRED
+}
 }
 model Pdf {
   id        String   @id @default(cuid())
