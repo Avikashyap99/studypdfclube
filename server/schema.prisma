@@ -32,12 +32,23 @@ model User {
 }
 
 model Subscription {
-  id             String    @id @default(cuid())
-  userId         String    @unique
-  user           User      @relation(fields: [userId], references: [id])
-  razorpaySubId  String?   @unique
-  status         SubStatus @default(CREATED)
-  currentEnd     DateTime?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  id                     String    @id @default(cuid())
+  userId                 String    @unique
+  user                   User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  razorpaySubscriptionId String?   @unique
+  status                 SubStatus @default(CREATED)
+  currentStart           DateTime?
+  currentEnd             DateTime?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+}
+
+model Pdf {
+  id        String   @id @default(cuid())
+  title     String
+  classNo   Int
+  subject   String
+  fileName  String
+  filePath  String
+  createdAt DateTime @default(now())
 }
