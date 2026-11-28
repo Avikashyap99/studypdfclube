@@ -1,27 +1,35 @@
-prisma
 generator client {
-provider = "prisma-client-js"
+  provider = "prisma-client-js"
 }
 
 datasource db {
-provider = "postgresql"
-url = env("DATABASE_URL")
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
 }
 
 enum Role {
-STUDENT
-ADMIN
+  STUDENT
+  ADMIN
+}
+
+enum SubStatus {
+  CREATED
+  AUTHENTICATED
+  ACTIVE
+  HALTED
+  CANCELLED
+  COMPLETED
+  EXPIRED
 }
 
 model User {
-id String @id @default(cuid())
-mobile String @unique
-passwordHash String
-role Role @default(STUDENT)
-createdAt DateTime @default(now())
-subscription Subscription?
+  id           String        @id @default(cuid())
+  mobile       String        @unique
+  passwordHash String
+  role         Role          @default(STUDENT)
+  createdAt    DateTime      @default(now())
+  subscription Subscription?
 }
-
 enum SubStatus {
   CREATED
   AUTHENTICATED
