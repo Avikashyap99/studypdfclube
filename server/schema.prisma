@@ -1,37 +1,43 @@
 generator client {
   provider = "prisma-client-js"
 }
+
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
 }
-enum Role { STUDENT ADMIN }
-enum SubStatus { CREATED AUTHENTICATED ACTIVE HALTED CANCELLED COMPLETED EXPIRED }
+
+enum Role {
+  STUDENT
+  ADMIN
+}
+
+enum SubStatus {
+  CREATED
+  AUTHENTICATED
+  ACTIVE
+  HALTED
+  CANCELLED
+  COMPLETED
+  EXPIRED
+}
+
 model User {
-  id           String   @id @default(cuid())
-  mobile       String   @unique
+  id           String        @id @default(cuid())
+  mobile       String        @unique
   passwordHash String
-  role         Role     @default(STUDENT)
-  createdAt    DateTime @default(now())
+  role         Role          @default(STUDENT)
+  createdAt    DateTime      @default(now())
   subscription Subscription?
 }
-model Pdf {
-  id        String   @id @default(cuid())
-  title     String
-  classNo   Int
-  subject   String
-  fileName  String
-  filePath  String
-  createdAt DateTime @default(now())
-}
+
 model Subscription {
-  id                    String     @id @default(cuid())
-  userId                String     @unique
-  user                  User       @relation(fields: [userId], references: [id])
-  razorpaySubscriptionId String?    @unique
-  status                SubStatus  @default(CREATED)
-  currentStart          DateTime?
-  currentEnd            DateTime?
-  createdAt             DateTime   @default(now())
-  updatedAt             DateTime   @updatedAt
+  id             String    @id @default(cuid())
+  userId         String    @unique
+  user           User      @relation(fields: [userId], references: [id])
+  razorpaySubId  String?   @unique
+  status         SubStatus @default(CREATED)
+  currentEnd     DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 }
