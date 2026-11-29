@@ -17,7 +17,16 @@ const PORT = process.env.PORT || 4000;
 const uploadDir = path.resolve('uploads');
 fs.mkdirSync(uploadDir, { recursive: true });
 
-app.use(cors({ origin: process.env.FRONTEND_URL, credentials: true }));
+// Dono pate allow: onrender wala aur custom domain, www ke saath bhi
+app.use(cors({
+  origin: [
+    process.env.FRONTEND_URL,
+    'https://studypdfclube.onrender.com',
+    'https://studypdfclub.in',
+    'https://www.studypdfclub.in'
+  ].filter(Boolean).map((u) => u.replace(/\/$/, '')),
+  credentials: true
+}));
 app.use('/api', rateLimit({ windowMs: 15 * 60 * 1000, limit: 250 }));
 
 // Razorpay webhook needs the raw request body for signature verification.
