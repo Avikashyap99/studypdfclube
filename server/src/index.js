@@ -193,4 +193,24 @@ app.get('/api/me', auth, async (req, res) => {
   res.json({ mobile: user.mobile, role: user.role, subscription: user.subscription });
 });
 
-app.listen(PORT, () => console.log(`StudyPDFClub API running on ${PORT}`));
+// ===== Server chalu hote hi admin bana do (ya purane user ko admin kar do) =====
+async function ensureAdmin() {
+  const mobile = process.env.ADMIN_MOBILE;
+  const password = process.env.ADMIN_PASSWORD;
+  if (!mobile || !password) return;
+  try {
+    const passwordHash = await bcrypt.hash(password, 12);
+    await prisma.user.upsert({
+      where: { mobile },
+      create: { mobile, passwordHash, role: 'ADMIN' },
+      update: { passwordHash, role: 'ADMIN' }
+    });
+    console.log('Admin ready for mobile', mobile);
+  } catch (e) {
+    console.error('Could not create admin:', e);
+  }
+}
+
+ensureAdmin().then(() => {
+  app.listen(PORT, () => console.log(`StudyPDFClub API running on ${PORT}`));
+});
