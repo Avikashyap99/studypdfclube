@@ -30,16 +30,7 @@ model User {
   createdAt    DateTime      @default(now())
   subscription Subscription?
 }
-enum SubStatus {
-  CREATED
-  AUTHENTICATED
-  ACTIVE
-  HALTED
-  CANCELLED
-  COMPLETED
-  EXPIRED
-}
-}
+
 model Pdf {
   id        String   @id @default(cuid())
   title     String
@@ -49,14 +40,15 @@ model Pdf {
   filePath  String
   createdAt DateTime @default(now())
 }
+
 model Subscription {
-  id                    String     @id @default(cuid())
-  userId                String     @unique
-  user                  User       @relation(fields: [userId], references: [id])
-  razorpaySubscriptionId String?    @unique
-  status                SubStatus  @default(CREATED)
-  currentStart          DateTime?
-  currentEnd            DateTime?
-  createdAt             DateTime   @default(now())
-  updatedAt             DateTime   @updatedAt
+  id                     String    @id @default(cuid())
+  userId                 String    @unique
+  user                   User      @relation(fields: [userId], references: [id])
+  razorpaySubscriptionId String?   @unique
+  status                 SubStatus @default(CREATED)
+  currentStart           DateTime?
+  currentEnd             DateTime?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
 }
