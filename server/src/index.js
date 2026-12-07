@@ -76,6 +76,12 @@ const razorpay = process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET
   ? new Razorpay({ key_id: process.env.RAZORPAY_KEY_ID, key_secret: process.env.RAZORPAY_KEY_SECRET })
   : null;
 
+// Dono plan yahan hain: 354 wala purane env variable se, 149 wala naye se
+const PLANS = {
+  premium: process.env.RAZORPAY_PLAN_ID,
+  basic: process.env.RAZORPAY_PLAN_ID_149 || 'plan_U9Eu65ZL7RN3iJ'
+};
+
 // Trial ya paid, dono me PDF dikhne chahiye
 const hasAccess = (sub) => !!sub && ['ACTIVE', 'AUTHENTICATED'].includes(sub.status);
 
@@ -167,24 +173,24 @@ app.delete('/api/admin/pdfs/:id', auth, admin, async (req, res) => {
   res.json({ ok: true });
 });
 
-// ===== 2 din ka trial + auto-pay =====
+// ===== 2 din ka trial + auto-pay (ab do plan: premium 354 aur basic 149) =====
 app.post('/api/payments/create-subscription', auth, async (req, res) => {
-  if (!razorpay || !process.env.RAZORPAY_PLAN_ID)
-    return res.status(503).json({ error: 'Payment gateway is not configured yet.' });
+  // Frontend se { plan: 'premium' } ya { plan: 'basic' } aana chahiye. Na aaye to purana 354 wala chalega.
+  const planKey = req.body?.plan === 'basic' ? 'basic' : 'premium';
+  const planId = PLANS[planKey];
+  if (!razorpay || !planId) return res.status(503).json({ error: 'Payment gateway is not configured yet.' });
   try {
     const TRIAL_DAYS = 2;
     // start_at future me hona chahiye, isliye 60 second ka buffer
     const startAt = Math.floor(Date.now() / 1000) + TRIAL_DAYS * 24 * 60 * 60 + 60;
-
     const created = await razorpay.subscriptions.create({
-      plan_id: process.env.RAZORPAY_PLAN_ID,
+      plan_id: planId,
       total_count: 120,
       quantity: 1,
       customer_notify: 1,
       start_at: startAt,
-      notes: { userId: req.user.id, mobile: req.user.mobile }
+      notes: { userId: req.user.id, mobile: req.user.mobile, plan: planKey }
     });
-
     await prisma.subscription.upsert({
       where: { userId: req.user.id },
       create: { userId: req.user.id, razorpaySubscriptionId: created.id, status: 'CREATED' },
