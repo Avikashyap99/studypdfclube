@@ -3,6 +3,11 @@ import { createRoot } from 'react-dom/client';
 import './style.css';
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:4000';
+const CLASSES = ['8', '9', '10'];
+const PLANS = {
+  basic: { amount: 149, label: 'SPC Basic' },
+  premium: { amount: 354, label: 'Premium' },
+};
 
 function App() {
   const [token, setToken] = useState(localStorage.getItem('token') || '');
@@ -17,6 +22,9 @@ function App() {
   const [pdfs, setPdfs] = useState([]);
   const [title, setTitle] = useState('');
   const [file, setFile] = useState(null);
+  // नया: सब्सक्रिप्शन के समय क्लास चुनने का बॉक्स
+  const [planPicker, setPlanPicker] = useState(null); // 'basic' | 'premium' | null
+  const [subClass, setSubClass] = useState('8');
 
   const headers = () => ({ Authorization: `Bearer ${token}` });
 
@@ -63,6 +71,11 @@ function App() {
     if (token) load();
   }, [token]);
 
+  // नया: टैब या विषय बदलते ही PDF अपने आप लोड होंगी
+  useEffect(() => {
+    if (token) loadPdfs();
+  }, [token, classNo, subject]);
+
   async function loadPdfs() {
     try {
       setPdfs(await request(`/api/pdfs?classNo=${classNo}&subject=${subject}`));
@@ -72,14 +85,19 @@ function App() {
     }
   }
 
-  // Naya: plan 'premium' (354) ya 'basic' (149) leta hai
-  async function subscribe(plan = 'premium') {
+  // नया: बैकएंड subscribedClasses दे तो उसे इस्तेमाल करो
+  function isUnlocked(c) {
+    if (!me || !Array.isArray(me.subscribedClasses)) return true;
+    return me.subscribedClasses.map(String).includes(String(c));
+  }
+
+  async function subscribe(plan, chosenClass) {
     try {
-      const amount = plan === 'basic' ? 149 : 354;
+      const amount = PLANS[plan].amount;
       const d = await request('/api/payments/create-subscription', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ plan }),
+        body: JSON.stringify({ plan, classNo: chosenClass }),
       });
       const script = document.createElement('script');
       script.src = 'https://checkout.razorpay.com/v1/checkout.js';
@@ -88,7 +106,7 @@ function App() {
           key: d.keyId,
           subscription_id: d.subscriptionId,
           name: 'StudyPDFClub',
-          description: `₹${amount} monthly subscription`,
+          description: `Class ${chosenClass} — ₹${amount} monthly subscription`,
           handler: () =>
             setMessage(
               'Payment submitted. Subscription activates after verified Razorpay webhook.'
@@ -213,22 +231,79 @@ function App() {
 
       <section className="panel">
         <h2>Student Library</h2>
+
+        {/* नया: क्लास के टैब */}
+        <div className="tabs" style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+          {CLASSES.map((c) => (
+            <button
+              key={c}
+              className={c === classNo ? 'tab active' : 'tab'}
+              style={{
+                fontWeight: c === classNo ? 'bold' : 'normal',
+                opacity: c === classNo ? 1 : 0.7,
+              }}
+              onClick={() => setClassNo(c)}
+            >
+              Class {c} {isUnlocked(c) ? '' : '🔒'}
+            </button>
+          ))}
+        </div>
+
         <div className="filters">
-          <select value={classNo} onChange={(e) => setClassNo(e.target.value)}>
-            <option value="8">Class 8</option>
-            <option value="9">Class 9</option>
-            <option value="10">Class 10</option>
-          </select>
           <select value={subject} onChange={(e) => setSubject(e.target.value)}>
             <option>Science</option>
             <option>Mathematics</option>
           </select>
-          <button onClick={loadPdfs}>Show PDFs</button>
         </div>
 
-        {/* Naya: do subscribe button */}
-        <button onClick={() => subscribe('basic')}>SPC Basic — ₹149 / month</button>
-        <button onClick={() => subscribe('premium')}>Subscribe — ₹354 / month</button>
+        {/* नया: सब्सक्रिप्शन बटन — पहले क्लास पूछेंगे */}
+        <button
+          onClick={() => {
+            setSubClass(classNo);
+            setPlanPicker('basic');
+          }}
+        >
+          SPC Basic — ₹149 / month
+        </button>
+        <button
+          onClick={() => {
+            setSubClass(classNo);
+            setPlanPicker('premium');
+          }}
+        >
+          Subscribe — ₹354 / month
+        </button>
+
+        {planPicker && (
+          <div
+            className="panel"
+            style={{ border: '1px solid #ccc', padding: 12, marginTop: 12 }}
+          >
+            <h3>किस क्लास का सब्सक्रिप्शन लेना है?</h3>
+            <p>
+              {PLANS[planPicker].label} — ₹{PLANS[planPicker].amount} / month
+            </p>
+            <select value={subClass} onChange={(e) => setSubClass(e.target.value)}>
+              {CLASSES.map((c) => (
+                <option key={c} value={c}>
+                  Class {c}
+                </option>
+              ))}
+            </select>
+            <button
+              onClick={() => {
+                const p = planPicker;
+                setPlanPicker(null);
+                subscribe(p, subClass);
+              }}
+            >
+              आगे बढ़ें
+            </button>
+            <button className="small" onClick={() => setPlanPicker(null)}>
+              Cancel
+            </button>
+          </div>
+        )}
 
         <div className="pdfs">
           {pdfs.map((p) => (
