@@ -23,24 +23,29 @@ enum SubStatus {
 }
 
 model User {
-  id           String        @id @default(cuid())
-  mobile       String        @unique
-  passwordHash String
-  role         Role          @default(STUDENT)
-  createdAt    DateTime      @default(now())
-  subscription Subscription?
+  id            String         @id @default(cuid())
+  name          String?
+  mobile        String         @unique
+  passwordHash  String
+  role          Role           @default(STUDENT)
+  createdAt     DateTime       @default(now())
+  subscriptions Subscription[]
 }
 
 model Subscription {
   id                     String    @id @default(cuid())
-  userId                 String    @unique
+  userId                 String
   user                   User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  classNo                Int
+  plan                   String    @default("premium")
   razorpaySubscriptionId String?   @unique
   status                 SubStatus @default(CREATED)
   currentStart           DateTime?
   currentEnd             DateTime?
   createdAt              DateTime  @default(now())
   updatedAt              DateTime  @updatedAt
+
+  @@unique([userId, classNo])
 }
 
 model Pdf {
