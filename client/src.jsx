@@ -22,8 +22,7 @@ function App() {
   const [pdfs, setPdfs] = useState([]);
   const [title, setTitle] = useState('');
   const [file, setFile] = useState(null);
-  // नया: सब्सक्रिप्शन के समय क्लास चुनने का बॉक्स
-  const [planPicker, setPlanPicker] = useState(null); // 'basic' | 'premium' | null
+  const [planPicker, setPlanPicker] = useState(null);
   const [subClass, setSubClass] = useState('8');
 
   const headers = () => ({ Authorization: `Bearer ${token}` });
@@ -71,7 +70,6 @@ function App() {
     if (token) load();
   }, [token]);
 
-  // नया: टैब या विषय बदलते ही PDF अपने आप लोड होंगी
   useEffect(() => {
     if (token) loadPdfs();
   }, [token, classNo, subject]);
@@ -85,7 +83,6 @@ function App() {
     }
   }
 
-  // नया: बैकएंड subscribedClasses दे तो उसे इस्तेमाल करो
   function isUnlocked(c) {
     if (!me || !Array.isArray(me.subscribedClasses)) return true;
     return me.subscribedClasses.map(String).includes(String(c));
@@ -191,7 +188,9 @@ function App() {
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Password (minimum 8 characters)"
             />
-            <button>{mode === 'login' ? 'Login' : 'Create account'}</button>
+            <button className={mode === 'login' ? 'btn-login' : 'btn-create'}>
+              {mode === 'login' ? 'Login' : 'Create account'}
+            </button>
           </form>
           <button
             className="link"
@@ -215,7 +214,7 @@ function App() {
         <div>
           {me?.name ? `नमस्ते, ${me.name}` : me?.mobile}{' '}
           <button
-            className="small"
+            className="small btn-logout"
             onClick={() => {
               localStorage.removeItem('token');
               setToken('');
@@ -232,16 +231,12 @@ function App() {
       <section className="panel">
         <h2>Student Library</h2>
 
-        {/* नया: क्लास के टैब */}
         <div className="tabs" style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
           {CLASSES.map((c) => (
             <button
               key={c}
-              className={c === classNo ? 'tab active' : 'tab'}
-              style={{
-                fontWeight: c === classNo ? 'bold' : 'normal',
-                opacity: c === classNo ? 1 : 0.7,
-              }}
+              className={'tab tab-' + c + (c === classNo ? ' active' : '')}
+              style={{ fontWeight: c === classNo ? 'bold' : 'normal' }}
               onClick={() => setClassNo(c)}
             >
               Class {c} {isUnlocked(c) ? '' : '🔒'}
@@ -256,16 +251,17 @@ function App() {
           </select>
         </div>
 
-        {/* नया: सब्सक्रिप्शन बटन — पहले क्लास पूछेंगे */}
         <button
+          className="btn-basic"
           onClick={() => {
             setSubClass(classNo);
             setPlanPicker('basic');
           }}
         >
           SPC Basic — ₹149 / month
-        </button>
+        </button>{' '}
         <button
+          className="btn-subscribe"
           onClick={() => {
             setSubClass(classNo);
             setPlanPicker('premium');
@@ -289,8 +285,9 @@ function App() {
                   Class {c}
                 </option>
               ))}
-            </select>
+            </select>{' '}
             <button
+              className="btn-go"
               onClick={() => {
                 const p = planPicker;
                 setPlanPicker(null);
@@ -299,7 +296,7 @@ function App() {
             >
               आगे बढ़ें
             </button>
-            <button className="small" onClick={() => setPlanPicker(null)}>
+            <button className="small btn-cancel" onClick={() => setPlanPicker(null)}>
               Cancel
             </button>
           </div>
@@ -313,6 +310,7 @@ function App() {
                 Class {p.classNo} · {p.subject}
               </p>
               <a
+                className="btn-download"
                 href={`${API}/api/pdfs/${p.id}/download`}
                 onClick={(e) => downloadPdf(e, p)}
               >
@@ -324,23 +322,23 @@ function App() {
       </section>
 
       {me?.role === 'ADMIN' && (
-      <section className="panel">
-        <h2>Admin: Upload PDF</h2>
-        <form onSubmit={upload}>
-          <input
-            required
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="PDF title"
-          />
-          <input
-            type="file"
-            accept="application/pdf"
-            onChange={(e) => setFile(e.target.files[0] || null)}
-          />
-          <button>Upload</button>
-        </form>
-      </section>
+        <section className="panel">
+          <h2>Admin: Upload PDF</h2>
+          <form onSubmit={upload}>
+            <input
+              required
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="PDF title"
+            />
+            <input
+              type="file"
+              accept="application/pdf"
+              onChange={(e) => setFile(e.target.files[0] || null)}
+            />
+            <button className="btn-upload">Upload</button>
+          </form>
+        </section>
       )}
     </main>
   );
