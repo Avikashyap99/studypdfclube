@@ -112,27 +112,31 @@ const pdfUpload = multer({
 
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
 
+// ===== रजिस्टर: अब नाम के साथ =====
 app.post('/api/auth/register', async (req, res) => {
-  const { mobile, password } = req.body || {};
+  const { name, mobile, password } = req.body || {};
+  const cleanName = typeof name === 'string' ? name.trim().slice(0, 50) : '';
+  if (cleanName.length < 2) return res.status(400).json({ error: 'Please enter your name.' });
   if (!/^[6-9]\d{9}$/.test(mobile || '') || typeof password !== 'string' || password.length < 8)
     return res.status(400).json({ error: 'Enter a valid 10-digit Indian mobile number and password of at least 8 characters.' });
   try {
     const passwordHash = await bcrypt.hash(password, 12);
-    const user = await prisma.user.create({ data: { mobile, passwordHash } });
-    const token = jwt.sign({ id: user.id, role: user.role, mobile: user.mobile }, process.env.JWT_SECRET, { expiresIn: '7d' });
-    res.status(201).json({ token, user: { mobile: user.mobile, role: user.role } });
+    const user = await prisma.user.create({ data: { name: cleanName, mobile, passwordHash } });
+    const token = jwt.sign({ id: user.id, role: user.role, mobile: user.mobile, name: user.name }, process.env.JWT_SECRET, { expiresIn: '7d' });
+    res.status(201).json({ token, user: { name: user.name, mobile: user.mobile, role: user.role } });
   } catch {
     res.status(409).json({ error: 'This mobile number is already registered.' });
   }
 });
 
+// ===== लॉगिन: अब नाम भी लौटाता है =====
 app.post('/api/auth/login', async (req, res) => {
   const { mobile, password } = req.body || {};
   const user = await prisma.user.findUnique({ where: { mobile } });
   if (!user || !(await bcrypt.compare(password || '', user.passwordHash)))
     return res.status(401).json({ error: 'Incorrect mobile number or password.' });
-  const token = jwt.sign({ id: user.id, role: user.role, mobile: user.mobile }, process.env.JWT_SECRET, { expiresIn: '7d' });
-  res.json({ token, user: { mobile: user.mobile, role: user.role } });
+  const token = jwt.sign({ id: user.id, role: user.role, mobile: user.mobile, name: user.name }, process.env.JWT_SECRET, { expiresIn: '7d' });
+  res.json({ token, user: { name: user.name, mobile: user.mobile, role: user.role } });
 });
 
 app.get('/api/pdfs', auth, async (req, res) => {
@@ -161,7 +165,9 @@ app.post('/api/admin/pdfs', auth, admin, pdfUpload.single('pdf'), async (req, re
     fs.unlinkSync(req.file.path);
     return res.status(400).json({ error: 'Choose class 8, 9 or 10 and Science or Mathematics.' });
   }
-  const pdf = await prisma.pdf.create({ data: { title: title.trim(), classNo: c, subject, fileName: req.file.originalname, filePath: req.file.path } });
+  const pdf = await prisma.pdf.create({
+    data: { title: title.trim(), classNo: c, subject, fileName: req.file.originalname, filePath: req.file.path }
+  });
   res.status(201).json(pdf);
 });
 
@@ -203,9 +209,10 @@ app.post('/api/payments/create-subscription', auth, async (req, res) => {
   }
 });
 
+// ===== /api/me: अब नाम भी =====
 app.get('/api/me', auth, async (req, res) => {
   const user = await prisma.user.findUnique({ where: { id: req.user.id }, include: { subscription: true } });
-  res.json({ mobile: user.mobile, role: user.role, subscription: user.subscription });
+  res.json({ name: user.name, mobile: user.mobile, role: user.role, subscription: user.subscription });
 });
 
 // ===== Server chalu hote hi admin bana do (ya purane user ko admin kar do) =====
