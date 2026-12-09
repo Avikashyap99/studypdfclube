@@ -323,6 +323,7 @@ function App() {
         </div>
       </section>
 
+      {me?.role === 'ADMIN' && (
       <section className="panel">
         <h2>Admin: Upload PDF</h2>
         <form onSubmit={upload}>
@@ -340,6 +341,7 @@ function App() {
           <button>Upload</button>
         </form>
       </section>
+      )}
     </main>
   );
 }
