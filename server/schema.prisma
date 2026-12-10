@@ -36,7 +36,7 @@ model Subscription {
   id                     String    @id @default(cuid())
   userId                 String
   user                   User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  classNo                Int
+  classNo                Int?
   plan                   String    @default("premium")
   razorpaySubscriptionId String?   @unique
   status                 SubStatus @default(CREATED)
