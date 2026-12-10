@@ -14,6 +14,7 @@ import { PrismaClient } from '@prisma/client';
 const app = express();
 const prisma = new PrismaClient();
 const PORT = process.env.PORT || 4000;
+
 const uploadDir = path.resolve('uploads');
 fs.mkdirSync(uploadDir, { recursive: true });
 
@@ -33,7 +34,6 @@ app.use(
     credentials: true,
   })
 );
-
 app.use('/api', rateLimit({ windowMs: 15 * 60 * 1000, limit: 250 }));
 
 // Razorpay webhook needs the raw request body for signature verification.
@@ -47,6 +47,7 @@ app.post(
         .createHmac('sha256', process.env.RAZORPAY_WEBHOOK_SECRET)
         .update(req.body)
         .digest('hex');
+
       if (
         !signature ||
         signature.length !== expected.length ||
@@ -54,8 +55,10 @@ app.post(
       ) {
         return res.status(400).send('Invalid webhook signature');
       }
+
       const event = JSON.parse(req.body.toString('utf8'));
       const entity = event.payload?.subscription?.entity;
+
       if (entity?.id) {
         const statusMap = {
           created: 'CREATED',
@@ -141,6 +144,7 @@ const storage = multer.diskStorage({
       `${crypto.randomUUID()}${path.extname(file.originalname).toLowerCase()}`
     ),
 });
+
 const pdfUpload = multer({
   storage,
   limits: { fileSize: 20 * 1024 * 1024 },
@@ -154,14 +158,18 @@ const pdfUpload = multer({
 
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
 
-// ===== रजिस्टर: अब नाम के साथ =====
+// ===== रजिस्टर: सुधारा हुआ =====
 app.post('/api/auth/register', async (req, res) => {
   const { name, mobile, password } = req.body || {};
-  const cleanName = typeof name === 'string' ? name.trim().slice(0, 50) : '';
+  const cleanName =
+    typeof name === 'string' ? name.trim().slice(0, 50) : '';
+  const cleanMobile = typeof mobile === 'string' ? mobile.trim() : '';
+
   if (cleanName.length < 2)
     return res.status(400).json({ error: 'Please enter your name.' });
+
   if (
-    !/^[6-9]\d{9}$/.test(mobile || '') ||
+    !/^[6-9]\d{9}$/.test(cleanMobile) ||
     typeof password !== 'string' ||
     password.length < 8
   )
@@ -169,10 +177,11 @@ app.post('/api/auth/register', async (req, res) => {
       error:
         'Enter a valid 10-digit Indian mobile number and password of at least 8 characters.',
     });
+
   try {
     const passwordHash = await bcrypt.hash(password, 12);
     const user = await prisma.user.create({
-      data: { name: cleanName, mobile, passwordHash },
+      data: { name: cleanName, mobile: cleanMobile, passwordHash },
     });
     const token = jwt.sign(
       { id: user.id, role: user.role, mobile: user.mobile, name: user.name },
@@ -183,28 +192,46 @@ app.post('/api/auth/register', async (req, res) => {
       token,
       user: { name: user.name, mobile: user.mobile, role: user.role },
     });
-  } catch {
-    res.status(409).json({ error: 'This mobile number is already registered.' });
+  } catch (e) {
+    // P2002 = unique constraint, yaani mobile pehle se maujood hai
+    if (e?.code === 'P2002') {
+      return res
+        .status(409)
+        .json({ error: 'This mobile number is already registered.' });
+    }
+    // Baaki sab gadbad asli karan ke saath Render logs me dikhegi
+    console.error('Register error:', e);
+    res.status(500).json({
+      error: 'Could not create your account right now. Please try again.',
+    });
   }
 });
 
 // ===== लॉगिन: अब नाम भी लौटाता है =====
 app.post('/api/auth/login', async (req, res) => {
   const { mobile, password } = req.body || {};
-  const user = await prisma.user.findUnique({ where: { mobile: mobile || '' } });
-  if (!user || !(await bcrypt.compare(password || '', user.passwordHash)))
-    return res
-      .status(401)
-      .json({ error: 'Incorrect mobile number or password.' });
-  const token = jwt.sign(
-    { id: user.id, role: user.role, mobile: user.mobile, name: user.name },
-    process.env.JWT_SECRET,
-    { expiresIn: '7d' }
-  );
-  res.json({
-    token,
-    user: { name: user.name, mobile: user.mobile, role: user.role },
-  });
+  const cleanMobile = typeof mobile === 'string' ? mobile.trim() : '';
+  try {
+    const user = await prisma.user.findUnique({
+      where: { mobile: cleanMobile },
+    });
+    if (!user || !(await bcrypt.compare(password || '', user.passwordHash)))
+      return res
+        .status(401)
+        .json({ error: 'Incorrect mobile number or password.' });
+    const token = jwt.sign(
+      { id: user.id, role: user.role, mobile: user.mobile, name: user.name },
+      process.env.JWT_SECRET,
+      { expiresIn: '7d' }
+    );
+    res.json({
+      token,
+      user: { name: user.name, mobile: user.mobile, role: user.role },
+    });
+  } catch (e) {
+    console.error('Login error:', e);
+    res.status(500).json({ error: 'Login failed. Please try again.' });
+  }
 });
 
 // ===== Naya: PDF list — sirf us class ki jiska subscription chalu hai =====
@@ -224,6 +251,7 @@ app.get('/api/pdfs', auth, async (req, res) => {
 
   const where = { classNo: c };
   if (['Science', 'Mathematics'].includes(subject)) where.subject = subject;
+
   res.json(
     await prisma.pdf.findMany({
       where,
@@ -303,6 +331,7 @@ app.post('/api/payments/create-subscription', auth, async (req, res) => {
   const planKey = req.body?.plan === 'basic' ? 'basic' : 'premium';
   const planId = PLANS[planKey];
   const c = Number(req.body?.classNo);
+
   if (!VALID_CLASSES.includes(c))
     return res.status(400).json({ error: 'Choose class 8, 9 or 10.' });
   if (!razorpay || !planId)
