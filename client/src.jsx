@@ -25,6 +25,19 @@ function App() {
   const [planPicker, setPlanPicker] = useState(null);
   const [subClass, setSubClass] = useState('8');
 
+  // नए states: नेविगेशन और प्रोफ़ाइल
+  const [tab, setTab] = useState('study');
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [page, setPage] = useState('main');
+  const [profile, setProfile] = useState({
+    name: '',
+    email: '',
+    mobile: '',
+    city: '',
+    state: '',
+    classNo: '',
+  });
+
   const headers = () => ({ Authorization: `Bearer ${token}` });
 
   async function request(path, options = {}) {
@@ -60,6 +73,14 @@ function App() {
     try {
       const u = await request('/api/me');
       setMe(u);
+      setProfile({
+        name: u.name || '',
+        email: u.email || '',
+        mobile: u.mobile || '',
+        city: u.city || '',
+        state: u.state || '',
+        classNo: u.classNo ? String(u.classNo) : '',
+      });
     } catch {
       setToken('');
       localStorage.removeItem('token');
@@ -156,6 +177,43 @@ function App() {
     }
   }
 
+  // प्रोफ़ाइल सेव (सर्वर में /api/me का PUT रूट जोड़ना होगा)
+  async function saveProfile(e) {
+    e.preventDefault();
+    try {
+      await request('/api/me', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(profile),
+      });
+      setMessage('Profile saved');
+      load();
+      setPage('main');
+    } catch (err) {
+      setMessage(err.message);
+    }
+  }
+
+  function logout() {
+    localStorage.removeItem('token');
+    setToken('');
+    setMe(null);
+    setMenuOpen(false);
+  }
+
+  function goMenu(target) {
+    setMenuOpen(false);
+    if (target === 'purchase') {
+      setTab('batches');
+      setPage('main');
+    } else if (target === 'library') {
+      setTab('library');
+      setPage('main');
+    } else {
+      setPage(target);
+    }
+  }
+
   if (!token)
     return (
       <main className="auth">
@@ -205,142 +263,308 @@ function App() {
       </main>
     );
 
+  const pdfList = (
+    <div className="pdfs">
+      {pdfs.map((p) => (
+        <article key={p.id}>
+          <b>{p.title}</b>
+          <p>
+            Class {p.classNo} · {p.subject}
+          </p>
+          <a
+            className="btn-download"
+            href={`${API}/api/pdfs/${p.id}/download`}
+            onClick={(e) => downloadPdf(e, p)}
+          >
+            Download
+          </a>
+        </article>
+      ))}
+    </div>
+  );
+
+  const classTabs = (
+    <div className="tabs">
+      {CLASSES.map((c) => (
+        <button
+          key={c}
+          className={'tab tab-' + c + (c === classNo ? ' active' : '')}
+          onClick={() => setClassNo(c)}
+        >
+          Class {c} {isUnlocked(c) ? '' : '🔒'}
+        </button>
+      ))}
+    </div>
+  );
+
   return (
-    <main>
-      <header>
+    <div className="app">
+      <header className="topbar">
+        <button className="hamburger" onClick={() => setMenuOpen(true)}>
+          ☰
+        </button>
         <h1>
           Study<span>PDF</span>Club
         </h1>
-        <div>
-          {me?.name ? `नमस्ते, ${me.name}` : me?.mobile}{' '}
-          <button
-            className="small btn-logout"
-            onClick={() => {
-              localStorage.removeItem('token');
-              setToken('');
-              setMe(null);
-            }}
-          >
-            Logout
-          </button>
-        </div>
+        <span className="hello">{me?.name ? `नमस्ते, ${me.name}` : ''}</span>
       </header>
 
-      {message && <p className="msg">{message}</p>}
-
-      <section className="panel">
-        <h2>Student Library</h2>
-
-        <div className="tabs" style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
-          {CLASSES.map((c) => (
-            <button
-              key={c}
-              className={'tab tab-' + c + (c === classNo ? ' active' : '')}
-              style={{ fontWeight: c === classNo ? 'bold' : 'normal' }}
-              onClick={() => setClassNo(c)}
-            >
-              Class {c} {isUnlocked(c) ? '' : '🔒'}
+      {menuOpen && (
+        <div className="overlay" onClick={() => setMenuOpen(false)}>
+          <aside className="drawer" onClick={(e) => e.stopPropagation()}>
+            <div className="drawer-profile" onClick={() => goMenu('profile')}>
+              <div className="avatar">
+                {(me?.name || me?.mobile || 'S').slice(0, 1).toUpperCase()}
+              </div>
+              <div>
+                <b>{me?.name || 'Student'}</b>
+                <small>प्रोफ़ाइल देखें / एडिट करें</small>
+              </div>
+            </div>
+            <button onClick={() => goMenu('purchase')}>🛒 Purchase</button>
+            <button onClick={() => goMenu('tests')}>📝 Test Series</button>
+            <button onClick={() => goMenu('library')}>📚 Library</button>
+            <button onClick={() => goMenu('downloads')}>⬇️ My Downloads</button>
+            <hr />
+            <button onClick={() => goMenu('support')}>💬 Support</button>
+            <button onClick={() => goMenu('about')}>ℹ️ About</button>
+            <button onClick={() => goMenu('refer')}>🎁 Refer & Earn</button>
+            <hr />
+            <button className="btn-logout" onClick={logout}>
+              Logout
             </button>
-          ))}
+          </aside>
         </div>
+      )}
 
-        <div className="filters">
-          <select value={subject} onChange={(e) => setSubject(e.target.value)}>
-            <option>Science</option>
-            <option>Mathematics</option>
-          </select>
-        </div>
+      <main className="content">
+        {message && <p className="msg">{message}</p>}
 
-        <button
-          className="btn-basic"
-          onClick={() => {
-            setSubClass(classNo);
-            setPlanPicker('basic');
-          }}
-        >
-          SPC Basic — ₹149 / month
-        </button>{' '}
-        <button
-          className="btn-subscribe"
-          onClick={() => {
-            setSubClass(classNo);
-            setPlanPicker('premium');
-          }}
-        >
-          Subscribe — ₹354 / month
-        </button>
-
-        {planPicker && (
-          <div
-            className="panel"
-            style={{ border: '1px solid #ccc', padding: 12, marginTop: 12 }}
-          >
-            <h3>किस क्लास का सब्सक्रिप्शन लेना है?</h3>
-            <p>
-              {PLANS[planPicker].label} — ₹{PLANS[planPicker].amount} / month
-            </p>
-            <select value={subClass} onChange={(e) => setSubClass(e.target.value)}>
-              {CLASSES.map((c) => (
-                <option key={c} value={c}>
-                  Class {c}
-                </option>
-              ))}
-            </select>{' '}
-            <button
-              className="btn-go"
-              onClick={() => {
-                const p = planPicker;
-                setPlanPicker(null);
-                subscribe(p, subClass);
-              }}
-            >
-              आगे बढ़ें
-            </button>
-            <button className="small btn-cancel" onClick={() => setPlanPicker(null)}>
-              Cancel
-            </button>
-          </div>
+        {page === 'profile' && (
+          <section className="panel">
+            <h2>मेरी प्रोफ़ाइल</h2>
+            <form onSubmit={saveProfile}>
+              <input
+                value={profile.name}
+                onChange={(e) => setProfile({ ...profile, name: e.target.value })}
+                placeholder="Name"
+              />
+              <input
+                type="email"
+                value={profile.email}
+                onChange={(e) => setProfile({ ...profile, email: e.target.value })}
+                placeholder="Email ID"
+              />
+              <input
+                value={profile.mobile}
+                onChange={(e) => setProfile({ ...profile, mobile: e.target.value })}
+                placeholder="Mobile number"
+                maxLength="10"
+              />
+              <input
+                value={profile.city}
+                onChange={(e) => setProfile({ ...profile, city: e.target.value })}
+                placeholder="City"
+              />
+              <input
+                value={profile.state}
+                onChange={(e) => setProfile({ ...profile, state: e.target.value })}
+                placeholder="State"
+              />
+              <select
+                value={profile.classNo}
+                onChange={(e) => setProfile({ ...profile, classNo: e.target.value })}
+              >
+                <option value="">Select class</option>
+                {CLASSES.map((c) => (
+                  <option key={c} value={c}>
+                    Class {c}
+                  </option>
+                ))}
+              </select>
+              <button className="btn-go">Save</button>
+              <button
+                type="button"
+                className="small btn-cancel"
+                onClick={() => setPage('main')}
+              >
+                Back
+              </button>
+            </form>
+          </section>
         )}
 
-        <div className="pdfs">
-          {pdfs.map((p) => (
-            <article key={p.id}>
-              <b>{p.title}</b>
-              <p>
-                Class {p.classNo} · {p.subject}
-              </p>
-              <a
-                className="btn-download"
-                href={`${API}/api/pdfs/${p.id}/download`}
-                onClick={(e) => downloadPdf(e, p)}
-              >
-                Download
-              </a>
-            </article>
-          ))}
-        </div>
-      </section>
+        {page === 'tests' && (
+          <section className="panel">
+            <h2>Test Series</h2>
+            <p>जल्द आ रहा है।</p>
+          </section>
+        )}
+        {page === 'downloads' && (
+          <section className="panel">
+            <h2>My Downloads</h2>
+            <p>जल्द आ रहा है।</p>
+          </section>
+        )}
+        {page === 'support' && (
+          <section className="panel">
+            <h2>Support</h2>
+            <p>किसी भी मदद के लिए हमसे संपर्क करें।</p>
+          </section>
+        )}
+        {page === 'about' && (
+          <section className="panel">
+            <h2>About</h2>
+            <p>StudyPDFClub: Learn smarter. Prepare better.</p>
+          </section>
+        )}
+        {page === 'refer' && (
+          <section className="panel">
+            <h2>Refer & Earn</h2>
+            <p>जल्द आ रहा है।</p>
+          </section>
+        )}
 
-      {me?.role === 'ADMIN' && (
-        <section className="panel">
-          <h2>Admin: Upload PDF</h2>
-          <form onSubmit={upload}>
-            <input
-              required
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="PDF title"
-            />
-            <input
-              type="file"
-              accept="application/pdf"
-              onChange={(e) => setFile(e.target.files[0] || null)}
-            />
-            <button className="btn-upload">Upload</button>
-          </form>
-        </section>
-      )}
-    </main>
+        {page === 'main' && tab === 'study' && (
+          <section className="panel">
+            <h2>Study</h2>
+            {classTabs}
+            <div className="filters">
+              <select value={subject} onChange={(e) => setSubject(e.target.value)}>
+                <option>Science</option>
+                <option>Mathematics</option>
+              </select>
+            </div>
+            {pdfList}
+          </section>
+        )}
+
+        {page === 'main' && tab === 'batches' && (
+          <section className="panel">
+            <h2>Batches</h2>
+            {classTabs}
+            <div className="plan-row">
+              <button
+                className="btn-basic"
+                onClick={() => {
+                  setSubClass(classNo);
+                  setPlanPicker('basic');
+                }}
+              >
+                SPC Basic — ₹149 / month
+              </button>
+              <button
+                className="btn-subscribe"
+                onClick={() => {
+                  setSubClass(classNo);
+                  setPlanPicker('premium');
+                }}
+              >
+                Subscribe — ₹354 / month
+              </button>
+            </div>
+            {planPicker && (
+              <div className="panel picker">
+                <h3>किस क्लास का सब्सक्रिप्शन लेना है?</h3>
+                <p>
+                  {PLANS[planPicker].label} — ₹{PLANS[planPicker].amount} / month
+                </p>
+                <select
+                  value={subClass}
+                  onChange={(e) => setSubClass(e.target.value)}
+                >
+                  {CLASSES.map((c) => (
+                    <option key={c} value={c}>
+                      Class {c}
+                    </option>
+                  ))}
+                </select>{' '}
+                <button
+                  className="btn-go"
+                  onClick={() => {
+                    const p = planPicker;
+                    setPlanPicker(null);
+                    subscribe(p, subClass);
+                  }}
+                >
+                  आगे बढ़ें
+                </button>
+                <button
+                  className="small btn-cancel"
+                  onClick={() => setPlanPicker(null)}
+                >
+                  Cancel
+                </button>
+              </div>
+            )}
+          </section>
+        )}
+
+        {page === 'main' && tab === 'library' && (
+          <section className="panel">
+            <h2>Library</h2>
+            {classTabs}
+            <div className="filters">
+              <select value={subject} onChange={(e) => setSubject(e.target.value)}>
+                <option>Science</option>
+                <option>Mathematics</option>
+              </select>
+            </div>
+            {pdfList}
+          </section>
+        )}
+
+        {page === 'main' && me?.role === 'ADMIN' && (
+          <section className="panel">
+            <h2>Admin: Upload PDF</h2>
+            <form onSubmit={upload}>
+              <input
+                required
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="PDF title"
+              />
+              <input
+                type="file"
+                accept="application/pdf"
+                onChange={(e) => setFile(e.target.files[0] || null)}
+              />
+              <button className="btn-upload">Upload</button>
+            </form>
+          </section>
+        )}
+      </main>
+
+      <nav className="bottom-nav">
+        <button
+          className={tab === 'study' && page === 'main' ? 'active' : ''}
+          onClick={() => {
+            setTab('study');
+            setPage('main');
+          }}
+        >
+          <span>📖</span>Study
+        </button>
+        <button
+          className={tab === 'batches' && page === 'main' ? 'active' : ''}
+          onClick={() => {
+            setTab('batches');
+            setPage('main');
+          }}
+        >
+          <span>🎓</span>Batches
+        </button>
+        <button
+          className={tab === 'library' && page === 'main' ? 'active' : ''}
+          onClick={() => {
+            setTab('library');
+            setPage('main');
+          }}
+        >
+          <span>📚</span>Library
+        </button>
+      </nav>
+    </div>
   );
 }
 
