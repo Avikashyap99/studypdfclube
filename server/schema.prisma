@@ -33,17 +33,17 @@ model User {
 }
 
 model Subscription {
-  id                     String    @id @default(cuid())
+  id                     String     @id @default(cuid())
   userId                 String
-  user                   User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user                   User       @relation(fields: [userId], references: [id], onDelete: Cascade)
   classNo                Int?
-  plan                   String    @default("premium")
-  razorpaySubscriptionId String?   @unique
-  status                 SubStatus @default(CREATED)
+  plan                   String     @default("premium")
+  razorpaySubscriptionId String?    @unique
+  status                 SubStatus  @default(CREATED)
   currentStart           DateTime?
   currentEnd             DateTime?
-  createdAt              DateTime  @default(now())
-  updatedAt              DateTime  @updatedAt
+  createdAt              DateTime   @default(now())
+  updatedAt              DateTime   @updatedAt
 
   @@unique([userId, classNo])
 }
