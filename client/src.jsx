@@ -11,44 +11,13 @@ const PLANS = {
 };
 
 const SUBJECTS_BY_CLASS = {
-  '8': [
-    'Hindi',
-    'English',
-    'Mathematics',
-    'Science',
-    'Social Science',
-    'Sanskrit',
-  ],
-  '9': [
-    'Hindi',
-    'English',
-    'Mathematics',
-    'Science',
-    'History',
-    'Geography',
-    'Economics',
-    'Sanskrit',
-  ],
-  '10': [
-    'Hindi',
-    'English',
-    'Mathematics',
-    'Science',
-    'History',
-    'Geography',
-    'Political Science',
-    'Economics',
-    'Sanskrit',
-  ],
+  '8': ['Hindi', 'English', 'Mathematics', 'Science', 'Social Science', 'Sanskrit'],
+  '9': ['Hindi', 'English', 'Mathematics', 'Science', 'History', 'Geography', 'Economics', 'Sanskrit'],
+  '10': ['Hindi', 'English', 'Mathematics', 'Science', 'History', 'Geography', 'Political Science', 'Economics', 'Sanskrit'],
 };
 
-const CLASS8_SOCIAL_FOLDERS = [
-  'History',
-  'Political Science',
-  'Geography',
-];
+const CLASS8_SOCIAL_FOLDERS = ['History', 'Political Science', 'Geography'];
 
-// Class 10 के लिए तीन अलग-अलग PDF categories
 const PDF_CATEGORIES = [
   { value: 'study', label: 'Regular Study Material' },
   { value: 'previous-year', label: 'Bihar Board Previous Year Paper' },
@@ -68,11 +37,10 @@ function App() {
   const [subject, setSubject] = useState('Science');
   const [socialFolder, setSocialFolder] = useState('History');
   const [paperCategory, setPaperCategory] = useState('study');
-
   const [pdfs, setPdfs] = useState([]);
+
   const [title, setTitle] = useState('');
   const [file, setFile] = useState(null);
-
   const [planPicker, setPlanPicker] = useState(null);
   const [subClass, setSubClass] = useState('8');
   const [tab, setTab] = useState('study');
@@ -94,3 +62,35 @@ function App() {
 
   async function request(path, options = {}) {
     const r = await fetch(API + path, {
+      ...options,
+      headers: {
+        ...headers(),
+        ...(options.headers || {}),
+      },
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      throw new Error(data.error || 'Request failed');
+    }
+    return data;
+  }
+
+  function changeClass(value) {
+    setClassNo(value);
+    if (value === '8') {
+      setSubject('Science');
+      setSocialFolder('History');
+    } else {
+      setSubject('Science');
+    }
+    setPaperCategory('study');
+  }
+
+  function changeSocialFolder(value) {
+    setSocialFolder(value);
+    setSubject(value);
+  }
+
+  async function submitAuth(e) {
+    e.preventDefault();
+    setMessage('');
