@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import './style.css';
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:4000';
+const RAZORPAY_KEY = import.meta.env.VITE_RAZORPAY_KEY_ID || '';
 
 const SUBJECTS_BY_CLASS = {
   '8': ['Hindi', 'English', 'Mathematics', 'Science', 'Social Science', 'Sanskrit'],
@@ -32,6 +33,28 @@ const MENU_ITEMS = [
   { id: 'quiz', label: 'Quiz Test' },
 ];
 
+const menuStyle = {
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'stretch',
+  gap: '8px',
+  padding: '12px',
+};
+
+function loadRazorpayScript() {
+  return new Promise((resolve) => {
+    if (window.Razorpay) {
+      resolve(true);
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+}
+
 function App() {
   const [token, setToken] = useState(localStorage.getItem('token') || '');
   const [name, setName] = useState('');
@@ -52,6 +75,7 @@ function App() {
 
   const [page, setPage] = useState('home');
   const [menuOpen, setMenuOpen] = useState(false);
+  const [subscription, setSubscription] = useState(null);
   const [profileForm, setProfileForm] = useState({
     name: '',
     classNo: '8',
@@ -118,6 +142,7 @@ function App() {
     setToken('');
     setMe(null);
     setPdfs([]);
+    setSubscription(null);
     setPage('home');
     setMenuOpen(false);
   }
@@ -126,6 +151,7 @@ function App() {
     try {
       const data = await request('/api/me');
       setMe(data);
+      setSubscription(data.subscription || null);
       setProfileForm((p) => ({
         ...p,
         name: data.name || '',
@@ -191,6 +217,66 @@ function App() {
     }
   }
 
+  async function subscribe(planKey) {
+    const plan = PLANS[planKey];
+    if (!plan) return;
+    setLoading(true);
+    setMessage('');
+    try {
+      const ok = await loadRazorpayScript();
+      if (!ok) throw new Error('Could not load Razorpay. Check your internet.');
+
+      const order = await request('/api/payments/create-order', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ plan: planKey }),
+      });
+
+      const options = {
+        key: order.key || RAZORPAY_KEY,
+        amount: order.amount,
+        currency: order.currency || 'INR',
+        name: 'StudyPDFClub',
+        description: plan.label,
+        order_id: order.orderId || order.id,
+        prefill: {
+          name: me?.name || '',
+          contact: me?.mobile || '',
+          email: me?.email || '',
+        },
+        theme: { color: '#2563eb' },
+        handler: async function (response) {
+          try {
+            await request('/api/payments/verify', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                plan: planKey,
+                razorpay_order_id: response.razorpay_order_id,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_signature: response.razorpay_signature,
+              }),
+            });
+            setMessage(`${plan.label} activated`);
+            loadMe();
+          } catch (err) {
+            setMessage(err.message);
+          }
+        },
+        modal: {
+          ondismiss: () => setMessage('Payment cancelled'),
+        },
+      };
+
+      const rz = new window.Razorpay(options);
+      rz.open();
+    } catch (err) {
+      setMessage(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
   useEffect(() => {
     if (token) loadMe();
   }, [token]);
@@ -237,7 +323,8 @@ function App() {
       </header>
 
       {menuOpen && (
-        <nav className="menu">
+        <nav className="menu" style={menuStyle}>
+          <button onClick={() => { setPage('home'); setMenuOpen(false); }}>Home</button>
           {MENU_ITEMS.map((item) => (
             <button
               key={item.id}
@@ -249,7 +336,6 @@ function App() {
               {item.label}
             </button>
           ))}
-          <button onClick={() => { setPage('home'); setMenuOpen(false); }}>Home</button>
           <button onClick={logout}>Logout</button>
         </nav>
       )}
@@ -272,7 +358,33 @@ function App() {
         </form>
       )}
 
-      {['downloads', 'contact', 'purchases', 'refer', 'quiz'].includes(page) && (
+      {page === 'purchases' && (
+        <section className="purchases">
+          <h2>My Purchase</h2>
+          {subscription ? (
+            <p>
+              Current plan: <b>{subscription.label || subscription.plan}</b>
+              {subscription.expiresAt && ` (valid till ${new Date(subscription.expiresAt).toLocaleDateString()})`}
+            </p>
+          ) : (
+            <p>You have not subscribed yet.</p>
+          )}
+
+          <div className="plans" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            {Object.entries(PLANS).map(([key, plan]) => (
+              <div key={key} className="plan-card" style={{ border: '1px solid #ccc', borderRadius: '8px', padding: '12px' }}>
+                <h3>{plan.label}</h3>
+                <p>₹{plan.amount}</p>
+                <button onClick={() => subscribe(key)} disabled={loading}>
+                  {loading ? 'Please wait...' : 'Subscribe'}
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {['downloads', 'contact', 'refer', 'quiz'].includes(page) && (
         <section>
           <h2>{MENU_ITEMS.find((m) => m.id === page)?.label}</h2>
           <p>Coming soon.</p>
