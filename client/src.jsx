@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import './style.css';
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:4000';
+const BRAND = 'Study PDF Club';
 
 const SUBJECTS_BY_CLASS = {
   '8': ['Hindi', 'English', 'Mathematics', 'Science', 'Social Science', 'Sanskrit'],
@@ -32,13 +33,12 @@ const MENU_ITEMS = [
   { id: 'quiz', label: 'Quiz Test' },
 ];
 
-const menuStyle = {
-  display: 'flex',
-  flexDirection: 'column',
-  alignItems: 'stretch',
-  gap: '8px',
-  padding: '12px',
-};
+const WHY_CHOOSE = [
+  { title: 'Bihar Board Focused', text: 'Class 8, 9 और 10 के लिए सही सिलेबस के PDF।' },
+  { title: 'Previous Year Papers', text: 'पिछले साल के प्रश्न पत्र और मॉडल पेपर एक जगह।' },
+  { title: 'Easy Download', text: 'एक टैप में PDF डाउनलोड करें और कभी भी पढ़ें।' },
+  { title: 'Affordable Plans', text: '2 दिन का फ्री ट्रायल और कम कीमत के प्लान।' },
+];
 
 function loadRazorpayScript() {
   return new Promise((resolve) => {
@@ -112,6 +112,12 @@ function App() {
   function changeSocialFolder(value) {
     setSocialFolder(value);
     setSubject(value);
+  }
+
+  function goTo(id) {
+    setPage(id);
+    setMenuOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   async function submitAuth(e) {
@@ -239,13 +245,13 @@ function App() {
       const options = {
         key: data.keyId,
         subscription_id: data.subscriptionId,
-        name: 'StudyPDFClub',
+        name: BRAND,
         description: `${plan.label} - Class ${classNo}`,
         prefill: {
           name: me?.name || '',
           contact: me?.mobile || '',
         },
-        theme: { color: '#2563eb' },
+        theme: { color: '#0756D8' },
         handler: function () {
           setMessage('Payment received. Your subscription will be active shortly.');
           setTimeout(loadMe, 3000);
@@ -279,79 +285,92 @@ function App() {
   if (!token) {
     return (
       <div className="auth-page">
-        <h1>StudyPDFClub</h1>
-        <form onSubmit={submitAuth} className="auth-form">
-          {mode === 'register' && (
-            <input placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
-          )}
-          <input placeholder="Mobile" value={mobile} onChange={(e) => setMobile(e.target.value)} />
-          <input
-            type="password"
-            placeholder="Password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-          <button type="submit" disabled={loading}>
-            {loading ? 'Please wait...' : mode === 'register' ? 'Register' : 'Login'}
+        <div className="auth-card">
+          <div className="logo">
+            <span className="logo-mark">S</span>
+            <h1>{BRAND}</h1>
+          </div>
+          <p className="tagline">Dream Big, Prepare Smart.</p>
+          <form onSubmit={submitAuth} className="auth-form">
+            {mode === 'register' && (
+              <input placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
+            )}
+            <input placeholder="Mobile" value={mobile} onChange={(e) => setMobile(e.target.value)} />
+            <input
+              type="password"
+              placeholder="Password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            <button type="submit" className="btn-primary" disabled={loading}>
+              {loading ? 'Please wait...' : mode === 'register' ? 'Sign Up' : 'Login'}
+            </button>
+          </form>
+          <button className="link" onClick={() => setMode(mode === 'login' ? 'register' : 'login')}>
+            {mode === 'login' ? 'New user? Sign Up' : 'Already have an account? Login'}
           </button>
-        </form>
-        <button className="link" onClick={() => setMode(mode === 'login' ? 'register' : 'login')}>
-          {mode === 'login' ? 'New user? Register' : 'Already have an account? Login'}
-        </button>
-        {message && <p className="message">{message}</p>}
+          {message && <p className="message">{message}</p>}
+        </div>
       </div>
     );
   }
 
   return (
     <div className="app">
-      <header>
-        <button onClick={() => setMenuOpen(!menuOpen)}>☰</button>
-        <h1>StudyPDFClub</h1>
-        <span>{me?.name}</span>
+      <header className="topbar">
+        <button className="icon-btn" onClick={() => setMenuOpen(!menuOpen)}>☰</button>
+        <div className="logo" onClick={() => goTo('home')}>
+          <span className="logo-mark">S</span>
+          <h1>{BRAND}</h1>
+        </div>
+        <nav className="top-links">
+          <button onClick={() => goTo('home')}>Home</button>
+          <button onClick={() => goTo('home')}>Courses</button>
+          <button onClick={() => goTo('quiz')}>Mock Tests</button>
+          <button onClick={() => goTo('downloads')}>Study Material</button>
+          <button onClick={() => goTo('contact')}>Contact</button>
+        </nav>
+        <span className="user-name">{me?.name}</span>
       </header>
 
       {menuOpen && (
-        <nav className="menu" style={menuStyle}>
-          <button onClick={() => { setPage('home'); setMenuOpen(false); }}>Home</button>
+        <nav className="side-menu">
+          <button onClick={() => goTo('home')}>Home</button>
           {MENU_ITEMS.map((item) => (
-            <button
-              key={item.id}
-              onClick={() => {
-                setPage(item.id);
-                setMenuOpen(false);
-              }}
-            >
+            <button key={item.id} onClick={() => goTo(item.id)}>
               {item.label}
             </button>
           ))}
-          <button onClick={logout}>Logout</button>
+          <button className="logout" onClick={logout}>Logout</button>
         </nav>
       )}
 
       {message && <p className="message">{message}</p>}
 
       {page === 'profile' && (
-        <form onSubmit={saveProfile} className="profile-form">
-          <input value={profileForm.name} placeholder="Name"
-            onChange={(e) => setProfileForm({ ...profileForm, name: e.target.value })} />
-          <input value={profileForm.mobile} placeholder="Mobile"
-            onChange={(e) => setProfileForm({ ...profileForm, mobile: e.target.value })} />
-          <input value={profileForm.email} placeholder="Email"
-            onChange={(e) => setProfileForm({ ...profileForm, email: e.target.value })} />
-          <input value={profileForm.state} placeholder="State"
-            onChange={(e) => setProfileForm({ ...profileForm, state: e.target.value })} />
-          <input value={profileForm.district} placeholder="District"
-            onChange={(e) => setProfileForm({ ...profileForm, district: e.target.value })} />
-          <button type="submit">Save</button>
-        </form>
+        <section className="page-section">
+          <h2>Student Profile</h2>
+          <form onSubmit={saveProfile} className="profile-form">
+            <input value={profileForm.name} placeholder="Name"
+              onChange={(e) => setProfileForm({ ...profileForm, name: e.target.value })} />
+            <input value={profileForm.mobile} placeholder="Mobile"
+              onChange={(e) => setProfileForm({ ...profileForm, mobile: e.target.value })} />
+            <input value={profileForm.email} placeholder="Email"
+              onChange={(e) => setProfileForm({ ...profileForm, email: e.target.value })} />
+            <input value={profileForm.state} placeholder="State"
+              onChange={(e) => setProfileForm({ ...profileForm, state: e.target.value })} />
+            <input value={profileForm.district} placeholder="District"
+              onChange={(e) => setProfileForm({ ...profileForm, district: e.target.value })} />
+            <button type="submit" className="btn-primary">Save</button>
+          </form>
+        </section>
       )}
 
       {page === 'purchases' && (
-        <section className="purchases">
+        <section className="page-section">
           <h2>My Purchase</h2>
 
-          <label>
+          <label className="field-label">
             Class:{' '}
             <select value={classNo} onChange={(e) => changeClass(e.target.value)}>
               {Object.keys(SUBJECTS_BY_CLASS).map((c) => (
@@ -361,7 +380,7 @@ function App() {
           </label>
 
           {subscriptions.length > 0 ? (
-            <ul>
+            <ul className="sub-list">
               {subscriptions.map((s) => (
                 <li key={s.id || `${s.classNo}-${s.plan}`}>
                   Class {s.classNo}: {PLANS[s.plan]?.label || s.plan} ({s.status})
@@ -373,14 +392,16 @@ function App() {
           )}
 
           {subscribedClasses.includes(classNo) ? (
-            <p>Class {classNo} is already active.</p>
+            <p className="active-note">Class {classNo} is already active.</p>
           ) : (
-            <div className="plans" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <div className="plans">
               {Object.entries(PLANS).map(([key, plan]) => (
-                <div key={key} className="plan-card" style={{ border: '1px solid #ccc', borderRadius: '8px', padding: '12px' }}>
+                <div key={key} className={`plan-card ${key === 'premium' ? 'featured' : ''}`}>
+                  {key === 'premium' && <span className="badge">Best Value</span>}
                   <h3>{plan.label}</h3>
-                  <p>₹{plan.amount} per month, 2 days free trial</p>
-                  <button onClick={() => subscribe(key)} disabled={loading}>
+                  <p className="price">₹{plan.amount}<small> / month</small></p>
+                  <p>2 days free trial</p>
+                  <button className="btn-accent" onClick={() => subscribe(key)} disabled={loading}>
                     {loading ? 'Please wait...' : `Subscribe for Class ${classNo}`}
                   </button>
                 </div>
@@ -391,7 +412,7 @@ function App() {
       )}
 
       {['downloads', 'contact', 'refer', 'quiz'].includes(page) && (
-        <section>
+        <section className="page-section">
           <h2>{MENU_ITEMS.find((m) => m.id === page)?.label}</h2>
           <p>Coming soon.</p>
         </section>
@@ -399,50 +420,104 @@ function App() {
 
       {page === 'home' && (
         <main>
-          <div className="filters">
-            <select value={classNo} onChange={(e) => changeClass(e.target.value)}>
+          <section className="hero">
+            <h2>Dream Big, Prepare Smart.</h2>
+            <p>Bihar Board Class 8, 9 और 10 के लिए PDF, Previous Year Papers और Model Papers।</p>
+            <button className="btn-accent" onClick={() => goTo('purchases')}>Start Free Trial</button>
+          </section>
+
+          <section className="page-section">
+            <h2>Choose Your Class</h2>
+            <div className="category-grid">
               {Object.keys(SUBJECTS_BY_CLASS).map((c) => (
-                <option key={c} value={c}>Class {c}</option>
+                <button
+                  key={c}
+                  className={`category-card ${classNo === c ? 'active' : ''}`}
+                  onClick={() => changeClass(c)}
+                >
+                  Class {c}
+                </button>
               ))}
-            </select>
+            </div>
+          </section>
 
-            <select value={subject} onChange={(e) => setSubject(e.target.value)}>
-              {subjects.map((s) => <option key={s} value={s}>{s}</option>)}
-            </select>
+          <section className="page-section">
+            <h2>Popular Subjects</h2>
+            <div className="chip-row">
+              {subjects.map((s) => (
+                <button
+                  key={s}
+                  className={`chip ${subject === s ? 'active' : ''}`}
+                  onClick={() => setSubject(s)}
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
 
-            {classNo === '8' && subject === 'Social Science' && (
-              <select value={socialFolder} onChange={(e) => changeSocialFolder(e.target.value)}>
-                {CLASS8_SOCIAL_FOLDERS.map((f) => <option key={f} value={f}>{f}</option>)}
+            <div className="filters">
+              {classNo === '8' && subject === 'Social Science' && (
+                <select value={socialFolder} onChange={(e) => changeSocialFolder(e.target.value)}>
+                  {CLASS8_SOCIAL_FOLDERS.map((f) => <option key={f} value={f}>{f}</option>)}
+                </select>
+              )}
+
+              <select value={paperCategory} onChange={(e) => setPaperCategory(e.target.value)}>
+                {PDF_CATEGORIES.map((c) => (
+                  <option key={c.value} value={c.value}>{c.label}</option>
+                ))}
               </select>
-            )}
+            </div>
 
-            <select value={paperCategory} onChange={(e) => setPaperCategory(e.target.value)}>
-              {PDF_CATEGORIES.map((c) => (
-                <option key={c.value} value={c.value}>{c.label}</option>
+            <ul className="pdf-list">
+              {pdfs.map((p) => (
+                <li key={p.id}>
+                  <span>{p.title}</span>
+                  <button className="btn-primary" onClick={() => downloadPdf(p)}>Download</button>
+                </li>
               ))}
-            </select>
-          </div>
+              {pdfs.length === 0 && <li>No PDFs found.</li>}
+            </ul>
 
-          <ul className="pdf-list">
-            {pdfs.map((p) => (
-              <li key={p.id}>
-                <span>{p.title}</span>
-                <button onClick={() => downloadPdf(p)}>Download</button>
-              </li>
-            ))}
-            {pdfs.length === 0 && <li>No PDFs found.</li>}
-          </ul>
+            {me?.role === 'ADMIN' && (
+              <form onSubmit={uploadPdf} className="upload-form">
+                <h3>Upload PDF</h3>
+                <input placeholder="Title" value={title} onChange={(e) => setTitle(e.target.value)} />
+                <input type="file" accept="application/pdf" onChange={(e) => setFile(e.target.files[0])} />
+                <button type="submit" className="btn-primary" disabled={loading}>Upload</button>
+              </form>
+            )}
+          </section>
 
-          {me?.role === 'ADMIN' && (
-            <form onSubmit={uploadPdf} className="upload-form">
-              <h3>Upload PDF</h3>
-              <input placeholder="Title" value={title} onChange={(e) => setTitle(e.target.value)} />
-              <input type="file" accept="application/pdf" onChange={(e) => setFile(e.target.files[0])} />
-              <button type="submit" disabled={loading}>Upload</button>
-            </form>
-          )}
+          <section className="page-section why">
+            <h2>Why Choose {BRAND}</h2>
+            <div className="why-grid">
+              {WHY_CHOOSE.map((w) => (
+                <div key={w.title} className="why-card">
+                  <h3>{w.title}</h3>
+                  <p>{w.text}</p>
+                </div>
+              ))}
+            </div>
+          </section>
         </main>
       )}
+
+      <footer className="footer">
+        <p>© {BRAND}</p>
+        <div>
+          <button onClick={() => goTo('contact')}>Contact</button>
+          <button onClick={() => goTo('contact')}>Privacy Policy</button>
+          <button onClick={() => goTo('contact')}>Terms &amp; Conditions</button>
+        </div>
+      </footer>
+
+      <nav className="bottom-nav">
+        <button onClick={() => goTo('home')}>Home</button>
+        <button onClick={() => goTo('home')}>Courses</button>
+        <button onClick={() => goTo('quiz')}>Tests</button>
+        <button onClick={() => goTo('profile')}>Profile</button>
+      </nav>
     </div>
   );
 }
