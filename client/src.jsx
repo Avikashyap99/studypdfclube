@@ -3,7 +3,6 @@ import { createRoot } from 'react-dom/client';
 import './style.css';
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:4000';
-const RAZORPAY_KEY = import.meta.env.VITE_RAZORPAY_KEY_ID || '';
 
 const SUBJECTS_BY_CLASS = {
   '8': ['Hindi', 'English', 'Mathematics', 'Science', 'Social Science', 'Sanskrit'],
@@ -75,7 +74,6 @@ function App() {
 
   const [page, setPage] = useState('home');
   const [menuOpen, setMenuOpen] = useState(false);
-  const [subscription, setSubscription] = useState(null);
   const [profileForm, setProfileForm] = useState({
     name: '',
     classNo: '8',
@@ -142,7 +140,6 @@ function App() {
     setToken('');
     setMe(null);
     setPdfs([]);
-    setSubscription(null);
     setPage('home');
     setMenuOpen(false);
   }
@@ -151,15 +148,10 @@ function App() {
     try {
       const data = await request('/api/me');
       setMe(data);
-      setSubscription(data.subscription || null);
       setProfileForm((p) => ({
         ...p,
         name: data.name || '',
         mobile: data.mobile || '',
-        email: data.email || '',
-        classNo: data.classNo || p.classNo,
-        state: data.state || '',
-        district: data.district || '',
       }));
     } catch (err) {
       logout();
@@ -168,9 +160,32 @@ function App() {
 
   async function loadPdfs() {
     try {
-      const params = new URLSearchParams({ classNo, subject, category: paperCategory });
+      const params = new URLSearchParams({ classNo, subject });
       const data = await request(`/api/pdfs?${params.toString()}`);
       setPdfs(Array.isArray(data) ? data : data.pdfs || []);
+      setMessage('');
+    } catch (err) {
+      setPdfs([]);
+      setMessage(err.message);
+    }
+  }
+
+  async function downloadPdf(p) {
+    try {
+      const response = await fetch(`${API}/api/pdfs/${p.id}/download`, {
+        headers: headers(),
+      });
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.error || 'Download failed');
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${p.title}.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
     } catch (err) {
       setMessage(err.message);
     }
@@ -188,9 +203,8 @@ function App() {
       form.append('title', title);
       form.append('classNo', classNo);
       form.append('subject', subject);
-      form.append('category', paperCategory);
-      form.append('file', file);
-      await request('/api/pdfs', { method: 'POST', body: form });
+      form.append('pdf', file);
+      await request('/api/admin/pdfs', { method: 'POST', body: form });
       setTitle('');
       setFile(null);
       setMessage('PDF uploaded');
@@ -204,17 +218,7 @@ function App() {
 
   async function saveProfile(e) {
     e.preventDefault();
-    try {
-      await request('/api/me', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(profileForm),
-      });
-      setMessage('Profile saved');
-      loadMe();
-    } catch (err) {
-      setMessage(err.message);
-    }
+    setMessage('Profile saving is not available yet.');
   }
 
   async function subscribe(planKey) {
@@ -226,42 +230,25 @@ function App() {
       const ok = await loadRazorpayScript();
       if (!ok) throw new Error('Could not load Razorpay. Check your internet.');
 
-      const order = await request('/api/payments/create-order', {
+      const data = await request('/api/payments/create-subscription', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ plan: planKey }),
+        body: JSON.stringify({ plan: planKey, classNo: Number(classNo) }),
       });
 
       const options = {
-        key: order.key || RAZORPAY_KEY,
-        amount: order.amount,
-        currency: order.currency || 'INR',
+        key: data.keyId,
+        subscription_id: data.subscriptionId,
         name: 'StudyPDFClub',
-        description: plan.label,
-        order_id: order.orderId || order.id,
+        description: `${plan.label} - Class ${classNo}`,
         prefill: {
           name: me?.name || '',
           contact: me?.mobile || '',
-          email: me?.email || '',
         },
         theme: { color: '#2563eb' },
-        handler: async function (response) {
-          try {
-            await request('/api/payments/verify', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                plan: planKey,
-                razorpay_order_id: response.razorpay_order_id,
-                razorpay_payment_id: response.razorpay_payment_id,
-                razorpay_signature: response.razorpay_signature,
-              }),
-            });
-            setMessage(`${plan.label} activated`);
-            loadMe();
-          } catch (err) {
-            setMessage(err.message);
-          }
+        handler: function () {
+          setMessage('Payment received. Your subscription will be active shortly.');
+          setTimeout(loadMe, 3000);
         },
         modal: {
           ondismiss: () => setMessage('Payment cancelled'),
@@ -286,6 +273,8 @@ function App() {
   }, [token, classNo, subject, paperCategory]);
 
   const subjects = SUBJECTS_BY_CLASS[classNo] || [];
+  const subscriptions = me?.subscriptions || [];
+  const subscribedClasses = me?.subscribedClasses || [];
 
   if (!token) {
     return (
@@ -361,26 +350,43 @@ function App() {
       {page === 'purchases' && (
         <section className="purchases">
           <h2>My Purchase</h2>
-          {subscription ? (
-            <p>
-              Current plan: <b>{subscription.label || subscription.plan}</b>
-              {subscription.expiresAt && ` (valid till ${new Date(subscription.expiresAt).toLocaleDateString()})`}
-            </p>
+
+          <label>
+            Class:{' '}
+            <select value={classNo} onChange={(e) => changeClass(e.target.value)}>
+              {Object.keys(SUBJECTS_BY_CLASS).map((c) => (
+                <option key={c} value={c}>Class {c}</option>
+              ))}
+            </select>
+          </label>
+
+          {subscriptions.length > 0 ? (
+            <ul>
+              {subscriptions.map((s) => (
+                <li key={s.id || `${s.classNo}-${s.plan}`}>
+                  Class {s.classNo}: {PLANS[s.plan]?.label || s.plan} ({s.status})
+                </li>
+              ))}
+            </ul>
           ) : (
             <p>You have not subscribed yet.</p>
           )}
 
-          <div className="plans" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            {Object.entries(PLANS).map(([key, plan]) => (
-              <div key={key} className="plan-card" style={{ border: '1px solid #ccc', borderRadius: '8px', padding: '12px' }}>
-                <h3>{plan.label}</h3>
-                <p>₹{plan.amount}</p>
-                <button onClick={() => subscribe(key)} disabled={loading}>
-                  {loading ? 'Please wait...' : 'Subscribe'}
-                </button>
-              </div>
-            ))}
-          </div>
+          {subscribedClasses.includes(classNo) ? (
+            <p>Class {classNo} is already active.</p>
+          ) : (
+            <div className="plans" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              {Object.entries(PLANS).map(([key, plan]) => (
+                <div key={key} className="plan-card" style={{ border: '1px solid #ccc', borderRadius: '8px', padding: '12px' }}>
+                  <h3>{plan.label}</h3>
+                  <p>₹{plan.amount} per month, 2 days free trial</p>
+                  <button onClick={() => subscribe(key)} disabled={loading}>
+                    {loading ? 'Please wait...' : `Subscribe for Class ${classNo}`}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </section>
       )}
 
@@ -419,17 +425,15 @@ function App() {
 
           <ul className="pdf-list">
             {pdfs.map((p) => (
-              <li key={p.id || p._id}>
+              <li key={p.id}>
                 <span>{p.title}</span>
-                <a href={p.url || `${API}/api/pdfs/${p.id || p._id}/download`} target="_blank" rel="noreferrer">
-                  Download
-                </a>
+                <button onClick={() => downloadPdf(p)}>Download</button>
               </li>
             ))}
             {pdfs.length === 0 && <li>No PDFs found.</li>}
           </ul>
 
-          {me?.role === 'admin' && (
+          {me?.role === 'ADMIN' && (
             <form onSubmit={uploadPdf} className="upload-form">
               <h3>Upload PDF</h3>
               <input placeholder="Title" value={title} onChange={(e) => setTitle(e.target.value)} />
